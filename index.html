@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TaskTracker Pro — Robust Tags Fix</title>
+  <meta name="description" content="TaskTracker Pro single-file demo: token tags, analytics, persistence, drag & drop." />
+  <style>
+    :root{
+      --bg:#071025; --panel:#0d1626; --muted:#93a3b7; --text:#e6eef8;
+      --accent:#06b6d4; --accent-2:#8b5cf6; --glass: rgba(255,255,255,0.03);
+      --radius:12px; --shadow:0 12px 40px rgba(2,6,23,0.6);
+      --glass-border: 1px solid rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:
+        radial-gradient(900px 600px at 8% 8%, rgba(139,92,246,0.10), transparent),
+        radial-gradient(700px 500px at 92% 92%, rgba(6,182,212,0.05), transparent),
+        var(--bg);
+      color:var(--text);
+      -webkit-font-smoothing:antialiased;
+    }
+
+    .app{max-width:1200px;margin:36px auto;padding:28px;display:grid;grid-template-columns:320px 1fr;gap:22px;align-items:start}
+    .sidebar{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));padding:20px;border-radius:var(--radius);box-shadow:var(--shadow);border:var(--glass-border)}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#021018}
+    h1{font-size:18px;margin:0}
+    p.lead{color:var(--muted);margin:6px 0 14px;font-size:13px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{background:transparent;border:var(--glass-border);padding:9px 12px;border-radius:10px;color:var(--text);cursor:pointer}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#021018;border:none}
+    .form-control{
+      background: rgba(255,255,255,0.018); border: var(--glass-border); padding:10px 12px;border-radius:10px;color:var(--text);outline:none; font-size:14px;height:42px;min-width:0;
+    }
+    .form-control::placeholder{color:rgba(255,255,255,0.28)}
+    .form-control:focus{ box-shadow: 0 10px 30px rgba(139,92,246,0.10); border-color: var(--accent-2); }
+
+    .newtask{display:flex;gap:12px;align-items:center}
+    .tags-input{display:flex;flex:1;gap:8px;align-items:center;flex-wrap:wrap;min-height:44px;padding:8px;border-radius:10px;background:rgba(255,255,255,0.012);border:var(--glass-border)}
+    .tags-input input{flex:1;min-width:140px;border:none;background:transparent;color:var(--text);outline:none;padding:6px 8px;font-size:14px}
+    .tag-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 8px;border-radius:999px;background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03);font-size:13px}
+    .tag-chip button{background:transparent;border:none;color:var(--muted);cursor:pointer}
+
+    .board{display:flex;gap:14px;align-items:flex-start}
+    .column{width:33%;min-width:240px;display:flex;flex-direction:column}
+    .column .columnInner{padding:14px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));border-radius:12px;border:1px solid rgba(255,255,255,0.02);min-height:160px;transition:box-shadow .12s ease}
+    .column .columnInner.drop-over{box-shadow:0 14px 40px rgba(6,182,212,0.06)}
+    .column h4{margin:0 0 8px;font-size:16px}
+    .task{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px;margin-bottom:10px;cursor:grab;border-left:6px solid transparent}
+    .task[data-priority="high"]{border-left-color:#ef4444}
+    .task[data-priority="medium"]{border-left-color:#f59e0b}
+    .task[data-priority="low"]{border-left-color:#10b981}
+    .task small{display:block;color:var(--muted);margin-top:6px}
+    .tag{display:inline-block;padding:6px 10px;border-radius:999px;background:transparent;margin:6px 8px 0 0;font-size:13px;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .tag.active{outline:2px solid rgba(139,92,246,0.12);background:linear-gradient(90deg, rgba(139,92,246,0.08), rgba(6,182,212,0.04))}
+    .empty{padding:18px;border-radius:10px;background:rgba(255,255,255,0.015);color:var(--muted);text-align:center}
+    .analytics{display:flex;gap:12px}
+    .chart{flex:1;padding:12px;border-radius:10px}
+    .footer{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
+    @media (max-width:980px){.app{grid-template-columns:1fr;padding:18px}.board{flex-direction:column}.column{width:100%}.newtask{flex-direction:column} .newtask input, .newtask select{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar card" aria-label="sidebar">
+      <div class="brand">
+        <div class="logo">TT</div>
+        <div>
+          <h1>TaskTracker Pro</h1>
+          <p class="lead">Hire-ready demo: robust tags</p>
+        </div>
+      </div>
+
+      <div class="controls" style="margin-top:10px">
+        <button class="btn" id="undoBtn">Undo</button>
+        <button class="btn" id="redoBtn">Redo</button>
+        <button class="btn primary" id="exportBtn">Export</button>
+        <input type="file" id="importFile" style="display:none" accept="application/json" />
+        <button class="btn" id="importBtn">Import</button>
+      </div>
+
+      <div style="margin-top:12px">
+        <input id="globalSearch" class="form-control" placeholder="Search tasks, tags... (Press /)" aria-label="Search tasks" />
+      </div>
+
+      <div class="section" style="margin-top:18px">
+        <h3>Quick filters</h3>
+        <div id="quickFilters" style="margin-top:8px">
+          <span class="tag active" data-filter="all">All</span>
+          <span class="tag" data-filter="overdue">Overdue</span>
+          <span class="tag" data-filter="today">Due Today</span>
+          <span class="tag" data-filter="week">Due This Week</span>
+        </div>
+      </div>
+
+      <div class="section" style="margin-top:18px">
+        <h3>Tags</h3>
+        <div id="tagList" style="margin-top:10px">
+          <!-- tags will appear here -->
+        </div>
+      </div>
+
+      <div class="section" style="margin-top:18px">
+        <h3>Keyboard</h3>
+        <p style="color:var(--muted);font-size:13px">/ to focus search · n to add new task · Ctrl+Enter to save task · Ctrl+Z undo</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div style="display:flex;gap:12px;align-items:center;flex:1">
+          <div class="card newtask" style="width:100%">
+            <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+              <!-- left inputs -->
+              <div style="display:flex;gap:10px;align-items:center;flex:1">
+                <input id="titleInput" class="form-control" placeholder="New task title (press n)" />
+                <select id="prioritySelect" class="form-control" style="width:120px">
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="low">Low</option>
+                </select>
+                <input type="date" id="dueInput" class="form-control" style="width:150px" />
+                <div class="tags-input" id="tagsInputWrap" title="Type tag and press Enter or comma">
+                  <input id="tagInput" placeholder="tags: press Enter or comma" />
+                </div>
+              </div>
+
+              <!-- right part: add + productivity -->
+              <div style="display:flex;align-items:center;gap:16px;margin-left:16px">
+                <button class="btn primary" id="addBtn" style="height:44px;padding:0 16px">Add</button>
+                <div style="text-align:right;min-width:130px;">
+                  <div style="font-size:13px;color:var(--muted)">Your productivity</div>
+                  <div id="stats" style="font-weight:700;font-size:18px">0 tasks</div>
+                  <div id="completion" style="font-size:12px;color:var(--muted);margin-top:4px">0% complete</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="board" id="board" aria-live="polite"></div>
+
+      <div class="card analytics" style="margin-top:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3 style="margin:0">Analytics</h3>
+        </div>
+        <div class="analytics" style="margin-top:12px">
+          <canvas id="priorityChart" class="chart" width="400" height="140" aria-label="Priority chart"></canvas>
+          <canvas id="dueChart" class="chart" width="400" height="140" aria-label="Due chart"></canvas>
+          <canvas id="tagChart" class="chart" width="400" height="140" aria-label="Tag chart"></canvas>
+        </div>
+      </div>
+
+      <div class="footer" style="margin-top:18px">
+        <div>Made with ❤️ — Talk confidently about architecture, scaling, tests, and security.</div>
+        <div><small style="color:var(--muted)">Single-file demo • demo data saved to localStorage</small></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* Robust gatherTags + rendering fix + full app logic */
+    const DEFAULT_BOARD = {
+      columns: [ { id:'todo', title:'To Do' }, { id:'doing', title:'In Progress' }, { id:'done', title:'Done' } ],
+      tasks: {}, order: { todo: [], doing: [], done: [] }
+    };
+
+    const qs = (s, root=document) => root.querySelector(s);
+    const qsa = (s, root=document) => Array.from(root.querySelectorAll(s));
+    const uid = (p='id') => p + '-' + Math.random().toString(36).slice(2,9);
+
+    // state + history
+    let state = loadState();
+    let history = [];
+    let future = [];
+
+    function initHistory(){ history = []; future = []; history.push(JSON.stringify(state)); updateUndoRedoButtons(); }
+    function saveHistory(){ history.push(JSON.stringify(state)); if(history.length>200) history.shift(); future=[]; updateUndoRedoButtons(); }
+    function undo(){ if(history.length>1){ future.push(JSON.stringify(state)); state = JSON.parse(history.pop()); persist(); render(); } }
+    function redo(){ if(future.length){ history.push(JSON.stringify(state)); state = JSON.parse(future.pop()); persist(); render(); } }
+
+    function persist(){ try{ localStorage.setItem('tasktracker:state:v4', JSON.stringify(state)); }catch(e){} updateStats(); renderAnalytics(); updateUndoRedoButtons(); }
+    function loadState(){ try{ const s = localStorage.getItem('tasktracker:state:v4'); return s ? JSON.parse(s) : sampleData(); }catch(e){ return sampleData(); } }
+
+    function sampleData(){
+      const s = JSON.parse(JSON.stringify(DEFAULT_BOARD));
+      const t1 = { id: uid('t'), title:'Prepare interview notes', desc:'List projects, decisions, and tradeoffs.', tags:['interview','docs'], priority:'high', due: daysFromNow(2) };
+      const t2 = { id: uid('t'), title:'Refactor auth module', desc:'Replace callbacks with async/await', tags:['backend'], priority:'medium', due: daysFromNow(7) };
+      const t3 = { id: uid('t'), title:'Polish project site', desc:'Add case studies and metrics', tags:['frontend','portfolio'], priority:'low', due: daysFromNow(1) };
+      s.tasks[t1.id]=t1; s.tasks[t2.id]=t2; s.tasks[t3.id]=t3;
+      s.order.todo = [ t1.id, t3.id ]; s.order.doing = [ t2.id ];
+      return s;
+    }
+    function daysFromNow(n){ const d = new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
+
+    // token tag input
+    const tagsInputWrap = qs('#tagsInputWrap');
+    const tagInput = qs('#tagInput');
+    let currentTagTokens = [];
+
+    function renderTagChips(){
+      tagsInputWrap.querySelectorAll('.tag-chip').forEach(n=>n.remove());
+      currentTagTokens.forEach((t,i)=>{
+        const chip = document.createElement('span'); chip.className='tag-chip'; chip.textContent = t;
+        const btn = document.createElement('button'); btn.type='button'; btn.innerHTML='✕'; btn.title='Remove tag';
+        btn.addEventListener('click', ()=>{ currentTagTokens.splice(i,1); renderTagChips(); });
+        chip.appendChild(btn); tagsInputWrap.insertBefore(chip, tagInput);
+      });
+      tagInput.placeholder = currentTagTokens.length ? 'add more tags' : 'tags: press Enter or comma';
+    }
+
+    tagInput.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' || e.key === ','){ e.preventDefault(); const v = tagInput.value.trim().replace(/,$/,''); if(!v) return; addToken(v); tagInput.value=''; }
+      else if(e.key === 'Backspace' && tagInput.value === ''){ currentTagTokens.pop(); renderTagChips(); }
+    });
+    tagInput.addEventListener('blur', ()=>{ const v = tagInput.value.trim().replace(/,$/,''); if(v){ addToken(v); tagInput.value=''; } });
+
+    function addToken(v){
+      const normalized = v.toLowerCase();
+      if(currentTagTokens.includes(normalized)) return;
+      currentTagTokens.push(normalized); renderTagChips();
+    }
+
+    // render + CRUD
+    const boardEl = qs('#board');
+
+    function render(){
+      boardEl.innerHTML='';
+      for(const col of state.columns){
+        const colWrap = document.createElement('div'); colWrap.className='column'; colWrap.dataset.column = col.id;
+        const h = document.createElement('h4'); h.textContent = col.title; colWrap.appendChild(h);
+
+        const inner = document.createElement('div'); inner.className='columnInner'; inner.dataset.list = col.id; inner.style.minHeight='80px';
+        inner.addEventListener('dragover', e=>e.preventDefault());
+        inner.addEventListener('drop', onDrop);
+        inner.addEventListener('dragenter', ()=>inner.classList.add('drop-over'));
+        inner.addEventListener('dragleave', ()=>inner.classList.remove('drop-over'));
+        inner.addEventListener('drop', ()=>inner.classList.remove('drop-over'));
+
+        const listHas = (state.order[col.id] || []).length > 0;
+        if(!listHas){ const emp = document.createElement('div'); emp.className='empty'; emp.textContent='No tasks — add one above'; inner.appendChild(emp); }
+
+        (state.order[col.id] || []).forEach(id => { const t = state.tasks[id]; if(!t) return; inner.appendChild(renderTask(t)); });
+
+        colWrap.appendChild(inner); boardEl.appendChild(colWrap);
+      }
+      renderTags(); updateStats(); renderAnalytics(); updateUndoRedoButtons();
+    }
+
+    function renderTask(t){
+      const el = document.createElement('div'); el.className='task'; el.draggable=true; el.dataset.id=t.id; el.dataset.priority=t.priority||'medium';
+      el.innerHTML = `<strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.desc||'')}</small><div style="margin-top:8px;color:var(--muted);font-size:12px">${(t.tags||[]).join(', ')} · ${t.due||'no due'}</div>`;
+      el.addEventListener('dragstart', e=>{ try{ e.dataTransfer.setData('text/plain', t.id); }catch(e){} });
+      el.addEventListener('dblclick', ()=>openEdit(t.id));
+      el.tabIndex=0; el.addEventListener('keydown', e=>{ if(e.key==='Enter') openEdit(t.id); });
+      el.addEventListener('contextmenu', e=>{ e.preventDefault(); showTaskMenu(e.pageX,e.pageY,t.id); });
+      return el;
+    }
+
+    function showTaskMenu(x,y,id){
+      const choice = prompt('Type: done / delete / edit');
+      if(!choice) return;
+      const cmd = choice.trim().toLowerCase();
+      if(cmd==='done'){ moveTask(id,'done'); } else if(cmd==='delete'){ if(confirm('Delete task?')) deleteTask(id); } else if(cmd==='edit'){ openEdit(id); }
+    }
+
+    // NEW robust gatherTags: handles arrays, strings, and badly concatenated strings
+    function gatherTags(){
+      const seen = new Set();
+      const commonWords = ['frontend','backend','docs','interview','portfolio','auth','api','design','testing','deploy'];
+
+      Object.values(state.tasks).forEach(task => {
+        const raw = task.tags;
+        if(!raw) return;
+        if(Array.isArray(raw)){
+          raw.forEach(t => { if(!t) return; seen.add(String(t).toLowerCase().trim()); });
+        } else if(typeof raw === 'string'){
+          // split by common separators
+          const parts = raw.split(/[,;|\n\r\s]+/).map(s=>s.trim()).filter(Boolean);
+          if(parts.length > 1){
+            parts.forEach(p => seen.add(p.toLowerCase()));
+          } else {
+            // single long string: try to heuristically split by known keywords
+            let s = raw.toLowerCase().trim();
+            // if string length is small just add it
+            if(s.length <= 16){
+              seen.add(s);
+            } else {
+              // attempt to find known tokens inside
+              let foundAny = false;
+              for(const kw of commonWords){
+                if(s.includes(kw)){
+                  foundAny = true;
+                  // split around keyword occurrences
+                  let idx = s.indexOf(kw);
+                  while(idx !== -1){
+                    seen.add(kw);
+                    // remove that occurrence to avoid infinite loop
+                    s = s.replace(kw, '|');
+                    idx = s.indexOf(kw);
+                  }
+                }
+              }
+              // if we found keywords, also try to extract any leftover by splitting on separators
+              if(foundAny){
+                s.split(/[^a-z0-9]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{ if(x.length>1) seen.add(x); });
+              } else {
+                // fallback: split into chunks by heuristics (split every 10-12 chars)
+                for(let i=0;i<s.length;i+=10){
+                  const chunk = s.slice(i,i+10).trim();
+                  if(chunk) seen.add(chunk);
+                }
+              }
+            }
+          }
+        }
+      });
+
+      return Array.from(seen).sort();
+    }
+
+    function renderTags(){
+      const tags = gatherTags();
+      const container = qs('#tagList');
+      container.innerHTML = '';
+      tags.forEach(tag => {
+        const s = document.createElement('span');
+        s.className = 'tag';
+        s.textContent = tag;
+        s.dataset.tag = tag;
+        s.addEventListener('click', ()=>{ if(activeTag === tag) activeTag = null; else activeTag = tag; renderFiltered(); });
+        if(activeTag === tag) s.classList.add('active');
+        container.appendChild(s);
+      });
+      // highlight quick filters
+      qsa('#quickFilters .tag').forEach(el=> el.classList.toggle('active', activeFilter === el.dataset.filter));
+    }
+
+    // CRUD functions
+    function addTask({title,desc='',tags=[],priority='medium',due=null,col='todo',atStart=true}){
+      if(!title) return;
+      saveHistory();
+      const id = uid('t'); const task = { id, title, desc, tags, priority, due };
+      if(!state.tasks) state.tasks = {};
+      state.tasks[id] = task;
+      if(!state.order[col]) state.order[col] = [];
+      if(atStart) state.order[col].unshift(id); else state.order[col].push(id);
+      persist(); render();
+    }
+    function moveTask(taskId, toCol){
+      saveHistory();
+      for(const k of Object.keys(state.order)) state.order[k] = state.order[k].filter(id=>id!==taskId);
+      if(!state.order[toCol]) state.order[toCol] = [];
+      state.order[toCol].unshift(taskId);
+      persist(); render();
+    }
+    function updateTask(id, patch){ saveHistory(); state.tasks[id] = {...state.tasks[id], ...patch}; persist(); render(); }
+    function deleteTask(id){ saveHistory(); delete state.tasks[id]; for(const k of Object.keys(state.order)) state.order[k] = state.order[k].filter(x=>x!==id); persist(); render(); }
+    function openEdit(id){ const t = state.tasks[id]; if(!t) return; const title = prompt('Edit title', t.title); if(title===null) return; updateTask(id, { title }); }
+    function onDrop(e){ e.preventDefault(); const taskId = (e.dataTransfer && e.dataTransfer.getData && e.dataTransfer.getData('text/plain')) || ''; if(!taskId) return; const toCol = e.currentTarget.dataset.list; moveTask(taskId, toCol); }
+
+    // filters + search
+    let activeFilter = 'all'; let activeTag = null; let searchQuery = '';
+    qs('#globalSearch').addEventListener('input', e=>{ searchQuery = e.target.value.toLowerCase(); renderFiltered(); });
+    qsa('#quickFilters .tag').forEach(el=> el.addEventListener('click', ()=>{ activeFilter = el.dataset.filter; renderFiltered(); }));
+
+    function renderFiltered(){
+      const match = id => {
+        const t = state.tasks[id]; if(!t) return false;
+        if(activeTag && !(t.tags||[]).includes(activeTag)) return false;
+        if(searchQuery && !(t.title.toLowerCase().includes(searchQuery) || (t.tags||[]).join(' ').includes(searchQuery) || (t.desc||'').toLowerCase().includes(searchQuery))) return false;
+        if(activeFilter === 'overdue'){ if(!t.due) return false; return new Date(t.due) < startOfDay(new Date()); }
+        if(activeFilter === 'today'){ return t.due === (new Date()).toISOString().slice(0,10); }
+        if(activeFilter === 'week'){ const now = new Date(); const in7 = new Date(); in7.setDate(now.getDate()+7); return t.due && new Date(t.due) <= in7; }
+        return true;
+      };
+      for(const col of state.columns){
+        const listEl = qs(`[data-column="${col.id}"] .columnInner`); if(!listEl) continue;
+        listEl.innerHTML = '';
+        const list = (state.order[col.id]||[]).filter(match);
+        if(list.length === 0){ const emp = document.createElement('div'); emp.className='empty'; emp.textContent='No tasks match the filter'; listEl.appendChild(emp); }
+        for(const id of list) listEl.appendChild(renderTask(state.tasks[id]));
+      }
+      renderTags(); updateStats(); renderAnalytics(); updateUndoRedoButtons();
+    }
+
+    function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+
+    // analytics (priority, due, tag freq)
+    function renderAnalytics(){
+      const pcanvas = qs('#priorityChart'); const dcanvas = qs('#dueChart'); const tcanvas = qs('#tagChart');
+      if(!pcanvas || !dcanvas || !tcanvas) return;
+      const pctx = pcanvas.getContext('2d'); const dctx = dcanvas.getContext('2d'); const tctx = tcanvas.getContext('2d');
+
+      const counts = { high:0, medium:0, low:0 };
+      Object.values(state.tasks).forEach(t=> counts[t.priority||'medium']++);
+      drawBarChart(pctx, ['High','Medium','Low'], [counts.high, counts.medium, counts.low]);
+
+      const due = { overdue:0, today:0, upcoming:0, none:0 };
+      Object.values(state.tasks).forEach(t=>{
+        if(!t.due) due.none++; else if(new Date(t.due) < startOfDay(new Date())) due.overdue++;
+        else if(t.due === (new Date()).toISOString().slice(0,10)) due.today++; else due.upcoming++;
+      });
+      drawPieChart(dctx, ['Overdue','Today','Upcoming','None'], [due.overdue, due.today, due.upcoming, due.none]);
+
+      const tagFreq = {};
+      Object.values(state.tasks).forEach(t=> (t.tags||[]).forEach(tag=> tagFreq[tag] = (tagFreq[tag]||0) + 1));
+      const labels = Object.keys(tagFreq); const values = labels.map(l=>tagFreq[l]);
+      drawHorizontalBar(tctx, labels, values);
+
+      const total = Object.keys(state.tasks).length; const done = state.order.done ? state.order.done.length : 0;
+      const pct = total ? Math.round((done/total)*100) : 0; qs('#completion').textContent = `${pct}% complete`;
+    }
+
+    function drawBarChart(ctx, labels, data){ const w=ctx.canvas.width, h=ctx.canvas.height; ctx.clearRect(0,0,w,h); const max=Math.max(...data,1); const barW=(w-40)/data.length; const colors=['#ef4444','#f59e0b','#10b981']; ctx.textBaseline='top'; ctx.font='12px Inter, Arial'; labels.forEach((lab,i)=>{ const val=data[i]; const x=20+i*barW; const barH=(val/max)*(h-40); ctx.fillStyle=colors[i%colors.length]; ctx.fillRect(x,h-20-barH,barW-12,barH); ctx.fillStyle='#94a3b8'; ctx.fillText(lab,x,h-18); ctx.fillStyle='rgba(255,255,255,0.08)'; ctx.fillText(String(val), x, h-38-barH); }); }
+    function drawPieChart(ctx, labels, data){ const w=ctx.canvas.width, h=ctx.canvas.height; ctx.clearRect(0,0,w,h); const total=data.reduce((a,b)=>a+b,0)||1; let start=-Math.PI/2; const cx=w/2, cy=h/2, r=Math.min(w,h)/3; const colors=['#ef4444','#f59e0b','#10b981','#64748b']; for(let i=0;i<data.length;i++){ const slice=data[i]/total; const ang=slice*2*Math.PI; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,start,start+ang); ctx.closePath(); ctx.fillStyle=colors[i%colors.length]; ctx.fill(); start+=ang; } ctx.fillStyle='#94a3b8'; ctx.font='12px Inter, Arial'; labels.forEach((l,i)=> ctx.fillText(`${l}: ${data[i]}`, 10, 16 + i*14)); }
+    function drawHorizontalBar(ctx, labels, data){ const w=ctx.canvas.width, h=ctx.canvas.height; ctx.clearRect(0,0,w,h); if(labels.length===0){ ctx.fillStyle='#94a3b8'; ctx.font='12px Inter, Arial'; ctx.fillText('No tags yet', 10, 10); return; } const max=Math.max(...data,1); const rowH = Math.floor((h-20)/labels.length); ctx.font='12px Inter, Arial'; labels.forEach((lab,i)=>{ const val=data[i]; const y=10 + i*rowH; const barW = Math.round((val/max)*(w-120)); ctx.fillStyle='#3b82f6'; ctx.fillRect(100,y+4,barW, Math.max(8,rowH-8)); ctx.fillStyle='#94a3b8'; ctx.fillText(`${lab} (${val})`, 8, y); }); }
+
+    function updateStats(){ const total = Object.keys(state.tasks).length; qs('#stats').textContent = `${total} task${total!==1?'s':''}`; }
+
+    // export/import
+    qs('#exportBtn').addEventListener('click', ()=>{ const data = JSON.stringify(state, null, 2); const b = new Blob([data], {type:'application/json'}); const url = URL.createObjectURL(b); const a = document.createElement('a'); a.href=url; a.download='tasktracker-export.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); });
+    qs('#importBtn').addEventListener('click', ()=> qs('#importFile').click());
+    qs('#importFile').addEventListener('change', async e=>{ const f = e.target.files[0]; if(!f) return; try{ const txt = await f.text(); const parsed = JSON.parse(txt); saveHistory(); state = parsed; persist(); render(); alert('Imported'); }catch(err){ alert('Invalid file'); } });
+
+    // keyboard
+    window.addEventListener('keydown', e=>{ if(e.key === '/') { e.preventDefault(); qs('#globalSearch').focus(); } if(e.key === 'n') qs('#titleInput').focus(); if((e.ctrlKey||e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); } if((e.ctrlKey||e.metaKey) && e.key === 'y') { e.preventDefault(); redo(); } if((e.ctrlKey||e.metaKey) && e.key === 'Enter') { e.preventDefault(); qs('#addBtn').click(); } });
+
+    // add button handler
+    qs('#addBtn').addEventListener('click', ()=>{ const title = qs('#titleInput').value.trim(); if(!title) return; const priority = qs('#prioritySelect').value; const due = qs('#dueInput').value || null; const tags = currentTagTokens.slice(); addTask({ title, priority, due, tags, col:'todo', atStart:true }); qs('#titleInput').value=''; currentTagTokens=[]; renderTagChips(); qs('#dueInput').value=''; persist(); render(); });
+
+    qs('#undoBtn').addEventListener('click', undo); qs('#redoBtn').addEventListener('click', redo);
+
+    function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    // service worker
+    try{ if('serviceWorker' in navigator){ const swCode = `self.addEventListener('install', e=>{ self.skipWaiting(); }); self.addEventListener('activate', e=>{ self.clients.claim(); }); self.addEventListener('fetch', e=>{ });`; const swBlob = new Blob([swCode], {type:'application/javascript'}); const swUrl = URL.createObjectURL(swBlob); navigator.serviceWorker.register(swUrl).then(reg=>console.log('sw registered', reg.scope)).catch(()=>{}); } }catch(e){console.warn('sw failed', e)}
+
+    // init
+    renderTagChips(); render(); initHistory();
+
+    window._tt = { getState: ()=>state, addTask, moveTask, updateTask, deleteTask, resetState: ()=>{ state = JSON.parse(JSON.stringify(DEFAULT_BOARD)); persist(); render(); } };
+
+    function updateUndoRedoButtons(){ qs('#undoBtn').disabled = history.length<=1; qs('#redoBtn').disabled = future.length===0; qs('#undoBtn').style.opacity = qs('#undoBtn').disabled ? 0.5 : 1; qs('#redoBtn').style.opacity = qs('#redoBtn').disabled ? 0.5 : 1; }
+  </script>
+</body>
+</html>
